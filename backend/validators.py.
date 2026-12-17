@@ -1,0 +1,123 @@
+
+from urllib.parse import urlsplit
+
+MAX_TEXT_LENGTH = 10000
+MAX_URL_LENGTH = 2048
+
+
+def validate_text(text):
+    """Validate opportunity description text."""
+
+    if text is None:
+        return True, None, None
+
+    if not isinstance(text, str):
+        return False, None, "Text must be a string."
+
+    text = text.strip()
+
+    if not text:
+        return True, None, None
+
+    if len(text) > MAX_TEXT_LENGTH:
+        return False, None, (
+            f"Text exceeds the maximum length of "
+            f"{MAX_TEXT_LENGTH} characters."
+        )
+
+    return True, text, None
+
+
+def validate_url(url):
+    """Validate URL format without visiting the website."""
+
+    if url is None:
+        return True, None, None
+
+    if not isinstance(url, str):
+        return False, None, "URL must be a string."
+
+    url = url.strip()
+
+    if not url:
+        return True, None, None
+
+    if len(url) > MAX_URL_LENGTH:
+        return False, None, (
+            f"URL exceeds the maximum length of "
+            f"{MAX_URL_LENGTH} characters."
+        )
+
+    if any(char.isspace() or ord(char) < 32 for char in url):
+        return False, None, "URL contains invalid whitespace or control characters."
+
+    try:
+        parsed = urlsplit(url)
+
+        if parsed.scheme not in ("http", "https"):
+            return False, None, "URL must use HTTP or HTTPS."
+
+        if not parsed.netloc or not parsed.hostname:
+            return False, None, "URL must contain a valid hostname."
+
+        if parsed.username is not None or parsed.password is not None:
+            return False, None, "URLs containing credentials are not allowed."
+
+        # Accessing port also checks whether the port is valid.
+        if parsed.port is not None:
+            if not 1 <= parsed.port <= 65535:
+                return False, None, "URL contains an invalid port."
+
+    except ValueError:
+        return False, None, "Invalid URL format."
+
+    return True, url, None
+
+
+def validate_scan_input(data):
+    """Validate all input received by the scan endpoint."""
+
+    if not isinstance(data, dict):
+        return {
+            "valid": False,
+            "data": {},
+            "errors": ["Request body must be a JSON object."]
+        }
+
+    valid_text, clean_text, text_error = validate_text(
+        data.get("text")
+    )
+
+    valid_url, clean_url, url_error = validate_url(
+        data.get("url")
+    )
+
+    errors = []
+
+    if not valid_text:
+        errors.append(text_error)
+
+    if not valid_url:
+        errors.append(url_error)
+
+    if valid_text and valid_url:
+        if not clean_text and not clean_url:
+            errors.append(
+                "Please provide opportunity text, a URL, or both."
+            )
+
+    if errors:
+        return {
+            "valid": False,
+            "data": {},
+            "errors": errors
+        }
+
+    return {
+        "valid": True,
+        "data": {
+            "text": clean_text,
+            "url": clean_url
+        },
+        "errors": []
+    }
